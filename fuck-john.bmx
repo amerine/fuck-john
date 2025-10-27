@@ -94,7 +94,7 @@ While Not KeyHit(KEY_SPACE)
 	DrawImage media_jbarry_mug,ScreenWidthMid/2,ScreenHeightMid
 	SetRotation 0.0
 	JBarry_rotation :+ 5
-	If JBarry_rotation>360 Then JBarryRotation=0.0
+	If JBarry_rotation>360 Then JBarry_rotation=0.0
 		
 	r:+2
 	SetOrigin 512,384
@@ -209,8 +209,8 @@ Function PlayerInput()
 	If MainPlayer.kills = MainPlayer.current_level
 		ChangeLevel()
 	EndIf
-	
-	If MainPlayer.missed + MainPlayer.kills = MainPlayer.current_level
+
+	If MainPlayer.missed >= MainPlayer.current_level
 		GameOver()
 	EndIf
 EndFunction
@@ -231,7 +231,7 @@ Function GameOver()
 	DrawText game_over, ScreenWidthMid-TextWidth(game_over)*2, ScreenHeightMid
 	SetScale 1,1
 	space_text$ = "Press Space to Start Over"
-	DrawText space_text, ScreenWidthMid-TextWidth(space_width), 450
+	DrawText space_text, ScreenWidthMid-TextWidth(space_text), 450
 	If KeyHit(KEY_SPACE)
 		ResetGame()
 	EndIf
@@ -241,7 +241,7 @@ Function ResetGame()
 	MainPlayer.score = 0
 	MainPlayer.missed = 0
 	MainPlayer.kills = 0
-	MainPLayer.bullets = 3
+	MainPlayer.bullets = 3
 	MainPlayer.current_level=1
 	MainPlayer.currently_killing = False
 	SetupBaddies()
