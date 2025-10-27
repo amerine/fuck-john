@@ -1,7 +1,10 @@
 Rem
 A wonderful twist on the classic game for the enjoyment of John Barry
-EndRem 
+EndRem
 Import "player.bmx"
+Import "cloud.bmx"
+Import "baddie.bmx"
+Import "particle.bmx"
 
 AppTitle = "Fuck You John"
 
@@ -40,11 +43,17 @@ Global MainPlayer:Player
 
 Global JBarry_rotation:Float=0.0
 
+' Debug mode
+Global debug_mode:Int = False
+Global fps_counter:Int = 0
+Global fps_display:Int = 0
+Global fps_timer:Int = 0
+
 Global CloudList:TList  = New TList
 Global BaddieList:TList = New TList
 
 
-Global GameTimer= CreateTimer( 40 )
+Global GameTimer= CreateTimer( TIMER_FREQUENCY )
 
 MainPlayer = Player.Create()
 
@@ -52,8 +61,58 @@ MainPlayer = Player.Create()
 'Game Vars
 Global max_levels = 10
 
-Graphics ScreenWidth,ScreenHeight,32,60,GRAPHICS_BACKBUFFER
-SetMaskColor 211,20,200
+' === GAME CONSTANTS ===
+' Configuration
+Const TIMER_FREQUENCY:Int = 40
+Const POINTS_PER_KILL:Int = 100
+Const STARTING_BULLETS:Int = 3
+Const MAX_BULLETS:Int = 3
+Const MASK_COLOR_R:Int = 211
+Const MASK_COLOR_G:Int = 20
+Const MASK_COLOR_B:Int = 200
+Const GRAPHICS_DEPTH:Int = 32
+Const GRAPHICS_HERTZ:Int = 60
+
+' Sprite dimensions and animation
+Const FLYING_JOHN_WIDTH:Int = 165
+Const FLYING_JOHN_HEIGHT:Int = 100
+Const FLYING_JOHN_FRAMES:Int = 5
+
+' Rendering scales
+Const CROSSHAIR_SCALE:Float = 0.5
+Const BADDIE_SCALE:Float = 0.7
+Const PARTICLE_SCALE:Float = 0.1
+
+' Collision detection scales
+Const BADDIE_COLLISION_SCALE:Float = 0.7
+Const CROSSHAIR_COLLISION_SCALE:Float = 0.5
+
+' Particle physics
+Const PARTICLE_GRAVITY:Float = 0.1
+Const PARTICLE_MIN_VELOCITY:Float = -4.0
+Const PARTICLE_MAX_VELOCITY:Float = 4.0
+
+' Baddie behavior
+Const BADDIE_BASE_SPEED:Float = 0.09
+Const BADDIE_SPAWN_Y_OFFSET:Int = -100
+
+' Cloud generation
+Const CLOUD_MIN_COUNT:Int = 3
+Const CLOUD_MAX_COUNT:Int = 7
+Const CLOUD_MIN_SCALE:Float = 0.5
+Const CLOUD_MAX_SCALE:Float = 1.7
+
+' Animation
+Const ROTATION_INCREMENT:Float = 5.0
+Const MAX_ROTATION:Float = 360.0
+
+' UI Positions
+Const SCORE_BOX_X:Int = 890
+Const SCORE_BOX_Y:Int = 738
+Const HUD_Y:Int = 725
+
+Graphics ScreenWidth,ScreenHeight,GRAPHICS_DEPTH,GRAPHICS_HERTZ,GRAPHICS_BACKBUFFER
+SetMaskColor MASK_COLOR_R,MASK_COLOR_G,MASK_COLOR_B
 HideMouse
 AutoImageFlags MASKEDIMAGE|FILTEREDIMAGE|MIPMAPPEDIMAGE
 
@@ -93,8 +152,8 @@ While Not KeyHit(KEY_SPACE)
 	SetColor 255,255,255
 	DrawImage media_jbarry_mug,ScreenWidthMid/2,ScreenHeightMid
 	SetRotation 0.0
-	JBarry_rotation :+ 5
-	If JBarry_rotation>360 Then JBarry_rotation=0.0
+	JBarry_rotation :+ ROTATION_INCREMENT
+	If JBarry_rotation > MAX_ROTATION Then JBarry_rotation=0.0
 		
 	r:+2
 	SetOrigin 512,384
@@ -128,12 +187,35 @@ SetupClouds()
 
 While Not KeyDown(KEY_ESCAPE)
   Cls
+
+	' Debug mode toggle
+	If KeyHit(KEY_D)
+		debug_mode = Not debug_mode
+		FlushKeys()
+	EndIf
+
+	' Level skip (debug only)
+	If debug_mode And KeyHit(KEY_L)
+		ChangeLevel()
+		FlushKeys()
+	EndIf
+
 	SetupBaddies()
   	DrawLevel()
 	DrawObjects()
 	PlayerInput()
 	DrawScore()
+	DrawDebug()
 	DrawMouse()
+
+	' FPS counter
+	fps_counter :+ 1
+	If MilliSecs() - fps_timer >= 1000
+		fps_display = fps_counter
+		fps_counter = 0
+		fps_timer = MilliSecs()
+	EndIf
+
 	WaitTimer GameTimer
   Flip
 Wend
@@ -148,7 +230,7 @@ Function LoadMedia()
 	media_cloud      = LoadImage("incbin::media/cloud-2.png", -1)
 	media_jbarry_mug = LoadImage("incbin::media/jbarry.png", -1)
 	media_purple_d   = LoadImage("incbin::media/purple_d.png", -1)
-	media_flying_john = LoadAnimImage("incbin::media/flying-john-2.png", 165, 100, 0, 5)
+	media_flying_john = LoadAnimImage("incbin::media/flying-john-2.png", FLYING_JOHN_WIDTH, FLYING_JOHN_HEIGHT, 0, FLYING_JOHN_FRAMES)
 	
 	sound_blast = LoadSound("incbin::media/blast.wav")
 	sound_start_music = LoadSound("incbin::media/start_game.wav", SOUND_LOOP)
@@ -158,7 +240,7 @@ Function SetupBaddies()
 	If MainPlayer.kills < MainPlayer.current_level
 		If MainPlayer.currently_killing = False
 			For b=1 To MainPlayer.current_level
-				baddie.Create(Rand(ScreenWidth/3, (ScreenWidth/3)*2),ScreenHeight-100,media_flying_john,5)
+				baddie.Create(Rand(ScreenWidth/3, (ScreenWidth/3)*2),ScreenHeight+BADDIE_SPAWN_Y_OFFSET,media_flying_john,FLYING_JOHN_FRAMES)
 			Next
 			MainPlayer.currently_killing = True
 		EndIf
@@ -171,11 +253,11 @@ Function DrawLevel()
   SetScale 1,1
   DrawImage media_background,ScreenWidthMid,ScreenHeightMid
 	'SetBlend MASKBLEND
-	DrawImage media_score_box, 890,738
+	DrawImage media_score_box, SCORE_BOX_X, SCORE_BOX_Y
 EndFunction
 
 Function DrawMouse()
-	SetScale .5,.5
+	SetScale CROSSHAIR_SCALE, CROSSHAIR_SCALE
 	DrawImage media_crosshair, MouseX(), MouseY()
 	SetScale 1,1
 EndFunction
@@ -192,18 +274,18 @@ Function PlayerInput()
 			PlaySound sound_blast
 			Local b:Baddie
 			For b=EachIn BaddieList
-				If ImagesCollide2(b.image, b.x, b.y, b.frame,0,.7,.7,media_crosshair, MouseX(), MouseY(),0,0,.5,.5)
+				If ImagesCollide2(b.image, b.x, b.y, b.frame,0,BADDIE_COLLISION_SCALE,BADDIE_COLLISION_SCALE,media_crosshair, MouseX(), MouseY(),0,0,CROSSHAIR_COLLISION_SCALE,CROSSHAIR_COLLISION_SCALE)
 					MainPlayer.kills:+1
-					MainPlayer.score = MainPlayer.score + 100
+					MainPlayer.score = MainPlayer.score + POINTS_PER_KILL
 					BaddieList.remove(b)
 				EndIf
 			Next
 			MainPlayer.bullets = MainPlayer.bullets - 1
-		EndIf	
+		EndIf
 	EndIf
-	
+
 	If MouseHit(2)
-		MainPlayer.bullets = 3
+		MainPlayer.bullets = MAX_BULLETS
 	EndIf
 	
 	If MainPlayer.kills = MainPlayer.current_level
@@ -217,12 +299,44 @@ EndFunction
 
 Function DrawScore()
 	SetTransform 0,2,2
-	DrawText "LEVEL: " + MainPlayer.current_level, 250, 725
-	DrawText "SCORE: " + MainPlayer.score,770,725
-	
+	DrawText "LEVEL: " + MainPlayer.current_level, 250, HUD_Y
+	DrawText "SCORE: " + MainPlayer.score, 770, HUD_Y
+
 	For k=1 To MainPlayer.bullets
-		DrawText "*", 10+(k*20),725
+		DrawText "*", 10+(k*20), HUD_Y
 	Next
+EndFunction
+
+Function DrawDebug()
+	If Not debug_mode Return
+
+	SetTransform 0,1.5,1.5
+	SetColor 0,255,0
+
+	' FPS Display
+	DrawText "FPS: " + fps_display, 10, 40
+
+	' Debug info
+	DrawText "BADDIES: " + BaddieList.Count(), 10, 60
+	DrawText "PARTICLES: " + Particle.ParticleList.Count(), 10, 80
+	DrawText "MISSED: " + MainPlayer.missed, 10, 100
+
+	' Controls
+	SetTransform 0,1,1
+	SetColor 255,255,0
+	DrawText "DEBUG MODE (D: Toggle | L: Skip Level)", 10, 700
+	SetColor 255,255,255
+
+	' Draw hitboxes for baddies
+	SetAlpha 0.3
+	For Local b:Baddie = EachIn BaddieList
+		SetColor 255,0,0
+		DrawRect b.x - 50, b.y - 35, 100, 70
+	Next
+	SetAlpha 1.0
+	SetColor 255,255,255
+
+	SetTransform 0,1,1
 EndFunction
 
 Function GameOver()
@@ -241,7 +355,7 @@ Function ResetGame()
 	MainPlayer.score = 0
 	MainPlayer.missed = 0
 	MainPlayer.kills = 0
-	MainPlayer.bullets = 3
+	MainPlayer.bullets = STARTING_BULLETS
 	MainPlayer.current_level=1
 	MainPlayer.currently_killing = False
 	SetupBaddies()
@@ -251,7 +365,7 @@ Function ChangeLevel()
 	MainPlayer.missed = 0
 	MainPlayer.kills = 0
 	MainPlayer.current_level:+1
-	MainPlayer.bullets = 3
+	MainPlayer.bullets = STARTING_BULLETS
 	MainPlayer.currently_killing = False
 	SetupBaddies()
 EndFunction
@@ -278,141 +392,7 @@ EndFunction
 
 Function SetupClouds()
 	Local a
-	For a=0 Until Rand(3,7)
+	For a=0 Until Rand(CLOUD_MIN_COUNT, CLOUD_MAX_COUNT)
   		cloud.Create( Rand(-1000,0), Rand(340) )
 	Next
 EndFunction
-
-
-''''TYPES''''
-Type Cloud
-	Field x#,y#,scale#
-
-	Method Update()
-		x:+RndFloat()
-		'y:+RndFloat()
-		If x>(ScreenWidth + 200) x=Rand(-600,0)
-  EndMethod
-
-  Method Draw()
-		SetScale scale,scale
-    DrawImage media_cloud,x,y
-		SetScale 1,1
-  EndMethod
-
-
-  Function Create:Cloud( x#, y# )
-		Local c:Cloud = New Cloud
-		c.x= x
-		c.y= y
-		c.scale = (Rand(0.5,1.7))
-		CloudList.AddLast c
-		Return c
-	EndFunction
-EndType
-
-Type Baddie
-	Field x#,y#,frame#,total_frames#
-	Field image:TImage
-	Field dir# = 1
-	Field speed:Float = 0.09
-	Field xs#, ys#
-	
-	Method Update()
-		If frame = total_frames-1 Then dir = -1
-		If frame = 0 Then dir = 1
-		frame:+dir
-		
-		ys = ys + speed
-		x = x + xs
-		y = y - ys
-		
-		If y < 0
-			BaddieList.remove(Self)
-			MainPlayer.missed:+1
-		EndIf
-	
-	EndMethod
-	
-	Method Draw()
-		SetScale .7,.7
-		DrawImage image, x, y, frame
-		CollideImage image, x, y, 0, 0, 1
-		SetScale 1,1
-	EndMethod
-	
-	Function Create:Baddie(x#,y#,image:TImage,frames#)
-		Local b:Baddie = New Baddie
-		b.x= x
-		b.y= y
-		b.xs = Rand(0,1)
-		b.ys = Rand(0,1)
-		b.frame = 0
-		b.image = image
-		b.total_frames = frames
-		BaddieList.AddLast b
-		Return b
-	EndFunction
-EndType
-
-
-Type Particle
-	Global ParticleList:TList ' The list for all objects of this type...
-	Global Gravity# = 0.1
-
-	Field x#
-	Field y#
-	Field xs#
-	Field ys#
-	Field r#,g#,b#
-	
-	Field rotation:Float
-	
-	Field image:TImage
-
-	' The New method is called whenever one of these objects is created. If
-	' the list hasn't yet been created, it's created here. The object is then
-	' added to the list...
-
-	Method New ()
-		If ParticleList = Null
-			ParticleList = New TList
-		EndIf
-		ParticleList.AddLast Self
-	End Method
-
-	Function Create:Particle (x, y, image:TImage)
-		p:Particle = New Particle
-		p.x = x
-		p.y = y
-		p.image = image
-		p.rotation = Rand(0,360)
-		p.xs = Rnd (-4, 4)
-		p.ys = 0
-		p.r = Rand(255)
-		p.g = Rand(255)
-		p.b = Rand(255)
-		Return p
-	End Function
-
-	Function UpdateAll ()
-		' Better check the list exists before trying to use it...
-		If ParticleList = Null Return
-			' Iterate through list...
-			For p:Particle = EachIn ParticleList
-				p.ys = p.ys + Gravity
-				p.x = p.x + p.xs
-				p.y = p.y + p.ys
-				SetColor(p.r,p.g,p.b)
-				'DrawRect p.x, p.y, 8, 8
-				SetColor 255,255,255
-				SetScale 0.1,0.1
-				SetRotation p.rotation
-				DrawImage(p.image, p.x, p.y)
-				SetRotation 0.0
-				p.rotation :+ 5
-				If p.rotation>360 Then p.rotation=0.0
-				If p.y > GraphicsHeight () p = Null
-			Next
-		End Function
-End Type
