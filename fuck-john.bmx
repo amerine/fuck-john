@@ -131,6 +131,7 @@ While Not KeyDown(KEY_ESCAPE)
 	SetupBaddies()
   	DrawLevel()
 	DrawObjects()
+	Particle.UpdateAll()
 	PlayerInput()
 	DrawScore()
 	DrawMouse()
@@ -191,10 +192,16 @@ Function PlayerInput()
 			SetClsColor 0,0,0
 			PlaySound sound_blast
 			Local b:Baddie
+			Local hit_enemy:Int = False
 			For b=EachIn BaddieList
 				If ImagesCollide2(b.image, b.x, b.y, b.frame,0,.7,.7,media_crosshair, MouseX(), MouseY(),0,0,.5,.5)
 					MainPlayer.kills:+1
 					MainPlayer.score = MainPlayer.score + 100
+					' Spawn hit particles at enemy location
+					For Local i=1 To 8
+						Particle.Create(b.x, b.y, media_purple_d)
+					Next
+					hit_enemy = True
 					BaddieList.remove(b)
 				EndIf
 			Next
@@ -219,10 +226,25 @@ Function DrawScore()
 	SetTransform 0,2,2
 	DrawText "LEVEL: " + MainPlayer.current_level, 250, 725
 	DrawText "SCORE: " + MainPlayer.score,770,725
-	
+
+	' Enhanced ammo display
+	SetColor 255,255,255
+	DrawText "AMMO:", 10, 725
 	For k=1 To MainPlayer.bullets
-		DrawText "*", 10+(k*20),725
+		SetColor 255,200,0
+		DrawText "*", 120+(k*25),725
 	Next
+	SetColor 255,255,255
+
+	' Show reload prompt when out of ammo
+	If MainPlayer.bullets = 0
+		SetTransform 0,4,4
+		SetColor 255,50,50
+		Local reload_text$ = "RELOAD! (Right Click)"
+		DrawText reload_text, ScreenWidthMid-TextWidth(reload_text)*2, ScreenHeightMid+100
+		SetColor 255,255,255
+		SetTransform 0,2,2
+	EndIf
 EndFunction
 
 Function GameOver()
