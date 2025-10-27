@@ -39,6 +39,7 @@ Global sound_start_music:TSound
 Global MainPlayer:Player
 
 Global JBarry_rotation:Float=0.0
+Global paused:Int = False
 
 Global CloudList:TList  = New TList
 Global BaddieList:TList = New TList
@@ -128,11 +129,36 @@ SetupClouds()
 
 While Not KeyDown(KEY_ESCAPE)
   Cls
-	SetupBaddies()
-  	DrawLevel()
+
+	' Handle pause toggle
+	If KeyHit(KEY_P)
+		paused = Not paused
+		FlushKeys()
+	EndIf
+
+	If Not paused
+		SetupBaddies()
+		PlayerInput()
+	EndIf
+
+	' Always draw, even when paused
+	DrawLevel()
 	DrawObjects()
-	PlayerInput()
 	DrawScore()
+
+	' Show pause overlay
+	If paused
+		SetTransform 0,4,4
+		SetColor 255,255,255
+		Local pause_text$ = "PAUSED"
+		DrawText pause_text, ScreenWidthMid-TextWidth(pause_text)*2, ScreenHeightMid
+		SetTransform 0,2,2
+		Local resume_text$ = "Press P to Resume"
+		DrawText resume_text, ScreenWidthMid-TextWidth(resume_text), ScreenHeightMid+80
+		SetTransform 0,1,1
+		SetColor 255,255,255
+	EndIf
+
 	DrawMouse()
 	WaitTimer GameTimer
   Flip
@@ -219,10 +245,17 @@ Function DrawScore()
 	SetTransform 0,2,2
 	DrawText "LEVEL: " + MainPlayer.current_level, 250, 725
 	DrawText "SCORE: " + MainPlayer.score,770,725
-	
+
 	For k=1 To MainPlayer.bullets
 		DrawText "*", 10+(k*20),725
 	Next
+
+	' Show controls hint
+	SetTransform 0,1,1
+	SetColor 180,180,180
+	DrawText "P: Pause | ESC: Quit", 10, 10
+	SetColor 255,255,255
+	SetTransform 0,2,2
 EndFunction
 
 Function GameOver()
@@ -248,12 +281,43 @@ Function ResetGame()
 EndFunction
 
 Function ChangeLevel()
+	' Show level complete message
+	ShowLevelComplete()
+
 	MainPlayer.missed = 0
 	MainPlayer.kills = 0
 	MainPlayer.current_level:+1
 	MainPlayer.bullets = 3
 	MainPlayer.currently_killing = False
 	SetupBaddies()
+EndFunction
+
+Function ShowLevelComplete()
+	' Display level complete message for 2 seconds
+	Local start_time = MilliSecs()
+	While MilliSecs() - start_time < 2000
+		Cls
+		DrawLevel()
+		DrawObjects()
+		DrawScore()
+
+		' Level complete message
+		SetTransform 0,4,4
+		SetColor 0,255,0
+		Local complete_text$ = "LEVEL COMPLETE!"
+		DrawText complete_text, ScreenWidthMid-TextWidth(complete_text)*2, ScreenHeightMid-50
+		SetTransform 0,2.5,2.5
+		SetColor 255,255,255
+		Local bonus_text$ = "Bonus: 500 Points!"
+		DrawText bonus_text, ScreenWidthMid-TextWidth(bonus_text)*1.25, ScreenHeightMid+20
+		SetTransform 0,1,1
+
+		DrawMouse()
+		Flip
+	Wend
+
+	' Award bonus points
+	MainPlayer.score = MainPlayer.score + 500
 EndFunction
 
 Function DrawObjects()
