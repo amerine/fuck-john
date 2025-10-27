@@ -52,6 +52,8 @@ MainPlayer = Player.Create()
 'Game Vars
 Global max_levels = 10
 
+' Difficulty scaling: enemies get 15% faster per level, spawn across wider area
+
 Graphics ScreenWidth,ScreenHeight,32,60,GRAPHICS_BACKBUFFER
 SetMaskColor 211,20,200
 HideMouse
@@ -158,7 +160,9 @@ Function SetupBaddies()
 	If MainPlayer.kills < MainPlayer.current_level
 		If MainPlayer.currently_killing = False
 			For b=1 To MainPlayer.current_level
-				baddie.Create(Rand(ScreenWidth/3, (ScreenWidth/3)*2),ScreenHeight-100,media_flying_john,5)
+				' Vary spawn positions more as levels increase
+				Local spawn_x# = Rand(100, ScreenWidth-100)
+				baddie.Create(spawn_x, ScreenHeight-100, media_flying_john, 5, MainPlayer.current_level)
 			Next
 			MainPlayer.currently_killing = True
 		EndIf
@@ -316,6 +320,7 @@ Type Baddie
 	Field image:TImage
 	Field dir# = 1
 	Field speed:Float = 0.09
+	Field base_speed:Float = 0.09
 	Field xs#, ys#
 	
 	Method Update()
@@ -341,12 +346,16 @@ Type Baddie
 		SetScale 1,1
 	EndMethod
 	
-	Function Create:Baddie(x#,y#,image:TImage,frames#)
+	Function Create:Baddie(x#, y#, image:TImage, frames#, level#)
 		Local b:Baddie = New Baddie
-		b.x= x
-		b.y= y
-		b.xs = Rand(0,1)
-		b.ys = Rand(0,1)
+		b.x = x
+		b.y = y
+		' Increase horizontal movement with level
+		b.xs = Rnd(-0.5, 0.5) * (1 + level * 0.1)
+		b.ys = Rand(0, 1)
+		' Increase speed by 15% per level
+		b.base_speed = 0.09
+		b.speed = b.base_speed * (1 + (level - 1) * 0.15)
 		b.frame = 0
 		b.image = image
 		b.total_frames = frames
